@@ -997,9 +997,9 @@ function startFromMenu(path: string): void {
     setStatus(`${path} is already being monitored`);
     return;
   }
-  // Clone the newest port pane's settings; defaults otherwise.
+  // Clone the newest port pane's settings; otherwise the last-used baud.
   const last = [...sessions].reverse().find((x) => x.kind === 'port' && x.settings)?.settings;
-  const cfg = last ?? DEFAULT_PORT_SETTINGS;
+  const cfg = last ?? { ...DEFAULT_PORT_SETTINGS, baudRate: recentBauds[0] ?? DEFAULT_BAUD_RATE };
   post({
     type: 'connect',
     port: path,
@@ -1025,7 +1025,7 @@ function ensureEmptySurface(): void {
     title: '', // no ghost option: the picker seeds from lastUsedPort at refresh
     state: 'idle',
     isEmpty: true,
-    settings: { ...DEFAULT_PORT_SETTINGS },
+    settings: { ...DEFAULT_PORT_SETTINGS, baudRate: recentBauds[0] ?? DEFAULT_BAUD_RATE },
   });
 }
 
@@ -2109,6 +2109,27 @@ const hostCtx: HostRouterContext = {
   },
   setRecentBauds: (values) => {
     recentBauds = values;
+    // A fresh window's stub still shows the pristine default baud: the
+    // persisted list's head is the rate actually used last time.
+    const stub = sessions.find((x) => x.isEmpty);
+    if (stub && values.length && stub.dom.baudInput?.value === String(DEFAULT_BAUD_RATE)) {
+      stub.settings = { ...DEFAULT_PORT_SETTINGS, ...stub.settings, baudRate: values[0] };
+      stub.dom.baudInput.value = String(values[0]);
+    }
+  },
+  setLastUsedPort: (port) => {
+    if (!port || port === lastUsedPort) {
+      return;
+    }
+    lastUsedPort = port;
+    // Open stubs were built before this message: re-seed their pickers so
+    // the persisted port is the preselected one.
+    for (const s of sessions) {
+      if (s.isEmpty && s.kind === 'port' && s.dom.portSelect) {
+        fillPortOptions(s.dom.portSelect, s.title || lastUsedPort);
+        refreshPaneControls(s);
+      }
+    }
   },
   post,
   sessionFor,

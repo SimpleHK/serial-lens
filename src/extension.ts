@@ -269,6 +269,7 @@ export class MonitorViewProvider implements vscode.WebviewViewProvider {
           if (msg.type === 'ready') {
             sendDisplayState();
             post({ type: 'recentBauds', values: readRecentBauds() });
+            post({ type: 'lastPort', port: readLensSetting('lastPort', '') });
           }
           break;
         case 'connect':
@@ -487,6 +488,7 @@ export class MonitorViewProvider implements vscode.WebviewViewProvider {
         this.post({ type: 'lineEnding', sessionId: session.id, value: uiLineEnding });
       }
       void this.pushRecentBaud(settings.baudRate);
+      void this.pushLastPort(settings.path);
       return;
     }
     // The teardown already reported why the open failed through the tagged
@@ -670,6 +672,16 @@ export class MonitorViewProvider implements vscode.WebviewViewProvider {
     const next = [baudRate, ...readRecentBauds().filter((b) => b !== baudRate)].slice(0, 5);
     await updateLensSetting('recentBaudRates', next);
     this.post({ type: 'recentBauds', values: next });
+  }
+
+  /** Remembers the port that just opened successfully so the next session's
+   * picker (including after a window reload) preselects it. */
+  private async pushLastPort(path: string): Promise<void> {
+    if (readLensSetting('lastPort', '') === path) {
+      return; // unchanged: skip the settings write
+    }
+    await updateLensSetting('lastPort', path);
+    this.post({ type: 'lastPort', port: path });
   }
 
   /** 📁 Picks the directory every session logs into (right-click clears). */

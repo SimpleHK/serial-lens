@@ -46,6 +46,7 @@ export type HostToWebview =
       desired: boolean;
     }
   | { type: 'recentBauds'; values: number[] }
+  | { type: 'lastPort'; port: string }
   | { type: 'exportRequest'; sessionId: number }
   | { type: 'status'; message: string }
   | { type: 'clear' }

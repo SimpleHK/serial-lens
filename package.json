@@ -63,6 +63,11 @@
           "default": [],
           "description": "Recently used baud rates, shown first in the quick-pick."
         },
+        "serialLens.lastPort": {
+          "type": "string",
+          "default": "",
+          "description": "Last successfully opened serial port; the next session's picker preselects it."
+        },
         "serialLens.logDirectory": {
           "type": "string",
           "default": "",
