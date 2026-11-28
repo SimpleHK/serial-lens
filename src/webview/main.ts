@@ -1734,7 +1734,10 @@ function createSession(m: {
   return s;
 }
 
-/** Drag-resize: the divider adjusts the left pane's flex-grow weight 1:1. */
+/** Drag-resize: the divider sits between the pane to its left and s (this
+ * pane), and the pointer's X maps INVERSELY onto s's flex-grow weight —
+ * dragging left grows s, shrinking the pane left of the divider, so the
+ * divider tracks the pointer. (A positive sign moved it opposite the mouse.) */
 function startPaneDrag(s: PaneSession, e: MouseEvent): void {
   e.preventDefault();
   const startX = e.clientX;
@@ -1743,7 +1746,7 @@ function startPaneDrag(s: PaneSession, e: MouseEvent): void {
   const pxPerWeight = startWidth / startWeight;
   document.body.classList.add('pane-dragging');
   const move = (ev: MouseEvent) => {
-    const weight = Math.min(6, Math.max(0.35, startWeight + (ev.clientX - startX) / pxPerWeight));
+    const weight = Math.min(6, Math.max(0.35, startWeight - (ev.clientX - startX) / pxPerWeight));
     s.dom.root.style.flexGrow = String(weight);
   };
   const up = () => {

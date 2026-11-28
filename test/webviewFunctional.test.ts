@@ -233,6 +233,29 @@ describe('functional coverage round', () => {
     expect(pane.style.flexGrow).toBe('');
   });
 
+  it('divider drag direction: the pane RIGHT of the divider grows when the mouse moves LEFT', async () => {
+    // Two panes [COM181 | divider | COM182]: the divider belongs to the
+    // right pane. Dragging LEFT must grow that right pane — shrinking the
+    // left one — so the divider tracks the pointer. (The drag used to apply
+    // the delta with a positive sign, moving the divider OPPOSITE the mouse.)
+    fire({ type: 'sessionCreated', sessionId: 81, kind: 'port', title: 'COM181', state: 'connected', settings: { ...S } });
+    fire({ type: 'sessionCreated', sessionId: 82, kind: 'port', title: 'COM182', state: 'connected', settings: { ...S } });
+    const right = paneByTitle('COM182');
+    const divider = right.previousElementSibling as HTMLElement;
+    expect(divider.classList.contains('pane-divider')).toBe(true);
+
+    divider.dispatchEvent(new MouseEvent('mousedown', { clientX: 1000 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 900 })); // LEFT 100px
+    const afterLeft = Number(right.style.flexGrow);
+    expect(afterLeft).toBeGreaterThan(1);
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1100 })); // RIGHT 100px
+    expect(Number(right.style.flexGrow)).toBeLessThan(afterLeft);
+    window.dispatchEvent(new MouseEvent('mouseup', {}));
+    fire({ type: 'sessionClosed', sessionId: 81 });
+    fire({ type: 'sessionClosed', sessionId: 82 });
+    await tick();
+  });
+
   it('sends with the pane line ending and caps history at 100', async () => {
     fire({ type: 'sessionCreated', sessionId: 75, kind: 'port', title: 'COM134', state: 'connected', settings: { ...S } });
     const pane = paneByTitle('COM134');
