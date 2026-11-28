@@ -448,6 +448,9 @@ function renderText(entry: { text: string; ts?: number }): string {
 function renderWindowFor(s: PaneSession): void {
   pendingRenders.delete(s);
   const logEl = s.dom.log;
+  // Sample BEFORE this render mutates the DOM: the scroll handler re-latches
+  // a returning user against the bottom of the frame they last SAW.
+  s.shPrevFrame = logEl.scrollHeight;
   const total = s.visibleIndexes.length;
   const { first, last } = computeRenderWindow(logEl.scrollTop, logEl.clientHeight, rowHeightPx, total, OVERSCAN_ROWS);
 
@@ -509,6 +512,18 @@ function renderWindowFor(s: PaneSession): void {
   renderMarksFor(s);
   renderFindMarksFor(s);
   refreshFindHighlights();
+  // A pending catch-up frame can run BEFORE this render's DOM swap, read the
+  // pre-render target, and exit converged — killing the chain right as the
+  // geometry grows (the append's followTo refused while that frame was in
+  // flight, and nothing else re-arms until the next append). The render
+  // knows the fresh geometry: re-engage the catch-up if the viewport is
+  // behind while following.
+  if (s.scroll === 'follow' && s.followAnim === undefined) {
+    const log = s.dom.log;
+    if (log.scrollHeight - log.scrollTop - log.clientHeight > 0) {
+      followTo(s);
+    }
+  }
 }
 
 /** Multi-match color bar: one 5px segment per matching tag, so overlapping
@@ -852,9 +867,12 @@ function appendToSession(s: PaneSession, entries: { text: string; ts?: number }[
 // In follow mode the viewport EASES toward the bottom with a per-frame
 // exponential catch-up instead of teleporting on every append: a flood reads
 // as continuous motion, and the catch-up converges the instant the stream
-// pauses. The animation's own writes are marked programmatic so they never
-// trip the Follow→locked reducer; a USER scroll interrupts instantly through
-// that same reducer (locked → the loop quits on its next frame).
+// pauses. Each write records its landing spot (expectScroll) so its scroll
+// event — which Chrome dispatches about a frame LATER, when any synchronous
+// flag is already false — is recognized as the catch-up's own echo and never
+// trips the Follow→locked reducer; a USER scroll lands somewhere else and
+// interrupts instantly through that same reducer (locked → the loop quits on
+// its next frame).
 
 const FOLLOW_CATCHUP = 0.3; // fraction of the remaining distance per frame
 
@@ -872,13 +890,14 @@ function followTo(s: PaneSession): void {
     const delta = target - log.scrollTop;
     if (delta <= 0) {
       if (delta < 0) {
-        log.scrollTop = target; // above bottom (resize/trim): snap back
+        s.expectScroll = target; // above bottom (resize/trim): snap back
+        log.scrollTop = target;
       }
       return; // converged
     }
-    s.programmatic = true;
-    log.scrollTop += Math.max(1, Math.ceil(delta * FOLLOW_CATCHUP));
-    s.programmatic = false;
+    const advance = Math.max(1, Math.ceil(delta * FOLLOW_CATCHUP));
+    s.expectScroll = log.scrollTop + advance; // must precede the write: the echo may dispatch synchronously
+    log.scrollTop += advance;
     s.followAnim = requestAnimationFrame(step);
   };
   s.followAnim = requestAnimationFrame(step);
@@ -1451,15 +1470,38 @@ function buildPane(s: PaneSession): PaneDom {
   });
 
   logEl.addEventListener('scroll', () => {
-    if (s.programmatic) {
-      s.programmatic = false; // the catch-up's own write — never trips the lock
-      return;
+    // Chrome dispatches an element's scroll event about a FRAME after the
+    // write that caused it, so the catch-up's echo arrives with any
+    // synchronous flag already false (probe: write t=35ms, echo t=45ms —
+    // the echo used to trip Follow→locked and self-lock the pane under a
+    // flood). Filter by position: an event landing exactly where our last
+    // programmatic write left the viewport is that echo.
+    if (s.expectScroll != null && Math.abs(logEl.scrollTop - s.expectScroll) < 2) {
+      s.expectScroll = null; // one echo, one swallow — the position must not swallow a LATER user scroll
+      return; // the catch-up's own write — never trips the lock
     }
-    const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40;
+    s.expectScroll = null; // a real user position took over
+    // Batches landing while the event was in flight grow scrollHeight, so a
+    // user who reached the bottom evaluates a batch short of it. A LOCKED
+    // pane whose user moves DOWN to (or near) the bottom of the last
+    // rendered frame re-latches anyway; while following, only the plain
+    // window counts, so a genuine upward scroll still locks instantly. The
+    // downward requirement also rejects stale echoes of pre-lock writes,
+    // which fire carrying whatever position the user has since scrolled to
+    // (an echo at the user's scrolled-away position must not re-latch).
+    const downward = logEl.scrollTop > (s.lastScrollY ?? 0);
+    s.lastScrollY = logEl.scrollTop;
+    const prevBottom = (s.shPrevFrame ?? logEl.scrollHeight) - logEl.clientHeight;
+    const atBottom =
+      logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40 ||
+      (s.scroll === 'locked' && downward && logEl.scrollTop >= prevBottom - 40);
     const next = scrollReducer(s.scroll, { type: 'scrolled', atBottom });
     if (next !== s.scroll) {
       s.scroll = next;
       refreshPaneControls(s);
+      if (next === 'follow') {
+        followTo(s); // re-latch: catch up to the tail now, not on the next append
+      }
     }
     scheduleRender(s);
   });
@@ -1583,6 +1625,7 @@ function createSession(m: {
     decisions: [],
     visibleIndexes: [],
     scroll: 'follow',
+    lastScrollY: 0,
     logDesired: false,
     find: {
       open: false,
@@ -1672,12 +1715,12 @@ function createSession(m: {
       scheduleRender(s);
       // Viewport handoff: a restart always lands at the bottom. The snap
       // runs on the next frame (after the rAF render refines the window for
-      // the visible pane) and is marked programmatic so it cannot trip the
-      // Follow→locked reducer.
+      // the visible pane) and records its landing spot so the write's echo
+      // — dispatched about a frame later — cannot trip the Follow→locked
+      // reducer.
       requestAnimationFrame(() => {
-        s.programmatic = true;
+        s.expectScroll = s.dom.log.scrollHeight - s.dom.log.clientHeight;
         s.dom.log.scrollTop = s.dom.log.scrollHeight;
-        s.programmatic = false;
       });
       panesArea.insertBefore(s.dom.root, oldPane.dom.root);
       if (s.dividerLeft) {
