@@ -115,9 +115,22 @@ export interface PaneSession {
   /** Smooth-follow catch-up animation (rAF handle), running while the
    * viewport eases toward the bottom in follow mode. */
   followAnim?: number;
-  /** True while followTo writes scrollTop — the scroll handler must not
-   * feed the animation's own writes into the Follow→locked reducer. */
-  programmatic?: boolean;
+  /** The scroll position our last programmatic write (catch-up step, snap
+   * back, restart handoff) leaves the viewport at. Chrome dispatches an
+   * element's scroll event about a FRAME after the write, so a synchronous
+   * flag is already false when the echo lands (probe: write t=35ms, echo
+   * t=45ms) — the echo is filtered by matching this position instead, and
+   * never feeds the Follow→locked reducer. */
+  expectScroll?: number | null;
+  /** scrollHeight as of the pane's last rendered frame. A user's return to
+   * the bottom re-latches follow against THIS bottom: batches landing while
+   * their scroll event is in flight must not defeat the latch. */
+  shPrevFrame?: number;
+  /** Last viewport position seen by this handler or a catch-up write —
+   * distinguishes a genuine downward return to the bottom (re-latch) from
+   * stale echoes of pre-lock writes, which fire carrying whatever position
+   * the user has since scrolled to. */
+  lastScrollY?: number;
   dividerLeft?: HTMLDivElement;
   sendHistory: string[];
   sendIndex: number;
