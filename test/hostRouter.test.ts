@@ -41,6 +41,7 @@ const makeCtx = (over: Partial<HostRouterContext> = {}) => {
     setLastPorts: vi.fn(),
     setShowTimestamps: vi.fn(),
     setRecentBauds: vi.fn(),
+    setLastUsedPort: vi.fn(),
     post: (m) => calls.posted.push(m),
     sessionFor: (id) => sessions.find((s) => s.id === id),
     focusedSession: () => sessions.find((s) => s.id === 7),
@@ -114,6 +115,12 @@ describe('hostRouter (routing decisions, node speed)', () => {
     expect(calls.refreshed).toEqual([1]);
     expect(calls.tagButton).toBe(1);
     expect(ctx.setLastPorts).toHaveBeenCalledWith([{ path: 'COM10' }]);
+  });
+
+  it('lastPort: routes the persisted port into the webview state setter', () => {
+    const { ctx } = makeCtx();
+    fire(ctx, { type: 'lastPort', port: 'COM7' });
+    expect(ctx.setLastUsedPort).toHaveBeenCalledWith('COM7');
   });
 
   it('state connected completing a restart: closes the replaced pane and reveals the replacement', () => {

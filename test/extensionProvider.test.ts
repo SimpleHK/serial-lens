@@ -210,6 +210,25 @@ describe('MonitorViewProvider (host layer, vscode-mocked)', () => {
     expect(ports.at(-1)?.close).toHaveBeenCalled();
   });
 
+  it('persists the last successfully opened port and replays it on ready', async () => {
+    fire({ type: 'connect', port: 'COM10', baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'none' });
+    await tick();
+    expect(getConfigUpdates()).toContainEqual({ key: 'serialLens.lastPort', value: 'COM10' });
+    // A failed open must not update the memory (the port was never USED).
+    getConfigUpdates().length = 0;
+    openError = new Error('Access denied');
+    fire({ type: 'connect', port: 'COM404', baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none' });
+    await tick();
+    openError = undefined;
+    expect(getConfigUpdates().find((u) => u.key === 'serialLens.lastPort' && u.value === 'COM404')).toBeUndefined();
+    // On ready the persisted port rides back into the webview, like the
+    // recent baud list, so a reloaded window preselects it.
+    setConfig('serialLens.lastPort', 'COM7');
+    fire({ type: 'ready' });
+    await tick();
+    expect(findMsg('lastPort', { port: 'COM7' })).toBeTruthy();
+  });
+
   it('appends received lines with timestamps to the right session', async () => {
     setConfig('serialLens.timestamps', true);
     fire({ type: 'connect', port: 'COM10', baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'none' });

@@ -22,6 +22,7 @@ export interface HostRouterContext {
   setLastPorts(ports: { path: string; description?: string }[]): void;
   setShowTimestamps(enabled: boolean): void;
   setRecentBauds(values: number[]): void;
+  setLastUsedPort(port: string): void;
   post(msg: WebviewToHost): void;
   sessionFor(id: number): PaneSession | undefined;
   focusedSession(): PaneSession | undefined;
@@ -118,6 +119,10 @@ const handlers: { [K in HostToWebview['type']]?: Handler<K> } = {
 
   recentBauds: (ctx, m) => {
     ctx.setRecentBauds(m.values); // baud menus render from this when opened
+  },
+
+  lastPort: (ctx, m) => {
+    ctx.setLastUsedPort(m.port); // the persisted "last successfully opened" port
   },
 
   exportRequest: (ctx, m) => {
