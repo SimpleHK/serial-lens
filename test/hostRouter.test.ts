@@ -79,6 +79,7 @@ const makePane = (over: Partial<PaneSession> = {}): PaneSession => ({
   decisions: [],
   visibleIndexes: [],
   scroll: 'follow',
+  scrollEcho: {},
   logDesired: false,
   tags: [],
   filterMode: 'off',

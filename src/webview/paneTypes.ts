@@ -115,22 +115,29 @@ export interface PaneSession {
   /** Smooth-follow catch-up animation (rAF handle), running while the
    * viewport eases toward the bottom in follow mode. */
   followAnim?: number;
-  /** The scroll position our last programmatic write (catch-up step, snap
-   * back, restart handoff) leaves the viewport at. Chrome dispatches an
-   * element's scroll event about a FRAME after the write, so a synchronous
-   * flag is already false when the echo lands (probe: write t=35ms, echo
-   * t=45ms) — the echo is filtered by matching this position instead, and
-   * never feeds the Follow→locked reducer. */
-  expectScroll?: number | null;
-  /** scrollHeight as of the pane's last rendered frame. A user's return to
-   * the bottom re-latches follow against THIS bottom: batches landing while
-   * their scroll event is in flight must not defeat the latch. */
-  shPrevFrame?: number;
-  /** Last viewport position seen by this handler or a catch-up write —
-   * distinguishes a genuine downward return to the bottom (re-latch) from
-   * stale echoes of pre-lock writes, which fire carrying whatever position
-   * the user has since scrolled to. */
-  lastScrollY?: number;
+  /** Scroll-echo state — the values the scroll handler and the catch-up
+   * read together to tell the animation's own echoes (Chrome dispatches an
+   * element's scroll event about a FRAME after the write that caused it,
+   * probe: write t=35ms, echo t=45ms) from user scrolls. */
+  scrollEcho: {
+    /** The scroll position our last programmatic write (catch-up step, snap
+     * back, restart handoff) leaves the viewport at; its scroll event is
+     * filtered by matching this position and never feeds the Follow→locked
+     * reducer. null when no write is in flight. */
+    expect?: number | null;
+    /** scrollHeight as of the pane's last rendered frame (sampled before a
+     * render mutates the DOM): the bottom the user actually saw. A locked
+     * pane re-latches against it, so batches landing while the scroll event
+     * is in flight cannot defeat the re-latch. */
+    heightAtLastRender?: number;
+    /** Last viewport position a scroll event carried. USER positions only:
+     * the catch-up's echoes are consumed (and `expect` cleared) before this
+     * updates — followTo never writes it. It distinguishes a genuine
+     * downward return to the bottom (re-latch) from stale echoes of
+     * pre-lock writes, which fire carrying whatever position the user has
+     * since scrolled to. */
+    lastScrollTop?: number;
+  };
   dividerLeft?: HTMLDivElement;
   sendHistory: string[];
   sendIndex: number;
