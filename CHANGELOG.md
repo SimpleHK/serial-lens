@@ -4,6 +4,29 @@ All notable changes to Serial Monitor (OSS) are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/) and the project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.2] - 2026-11-29
+
+### Added
+
+- **The start surface remembers the last port and baud rate** — the last
+  successfully opened port persists (`serialLens.lastPort`) and every fresh
+  start surface preselects it together with the last rate actually used,
+  surviving a window reload. A failed open never updates the memory, and
+  closing a pane still re-selects that pane's own port.
+
+### Fixed
+
+- **Split-view divider drag was inverted** — dragging the divider left grew
+  the left pane and moved the divider opposite the mouse; the divider now
+  tracks the pointer like any editor split.
+- **Follow stopped on its own and would not resume at the bottom** — Chrome
+  fires scroll events about a frame after the programmatic writes that cause
+  them, so the smooth-follow catch-up's own echo tripped Follow→locked and
+  self-locked under a flood, and a user's return to the bottom could not
+  re-latch when in-flight batches grew the buffer. Echoes are now filtered
+  by position, a locked pane re-latches against the bottom it last rendered,
+  and the render loop re-arms a catch-up that exited against a stale target.
+
 ## [0.6.1] - 2026-11-08
 
 ### Fixed
