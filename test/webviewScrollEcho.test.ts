@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
-import { bootWebview } from './webviewHarness';
+import { bootWebview, closePanes } from './webviewHarness';
 
 /**
  * Chrome dispatches an element's scroll event about a FRAME after the write
@@ -10,7 +10,7 @@ import { bootWebview } from './webviewHarness';
  * so the catch-up's own echo used to trip Follow→locked and the pane
  * SELF-LOCKED under a flood — and a user's return to the bottom could not
  * re-latch because batches grew scrollHeight while the event was in flight.
- * User symptom: stop the auto-scroll, scroll back to the bottom, follow does
+ * User symptom: the user locks (stops following), scrolls back to the bottom, follow does
  * not resume.
  *
  * This suite stubs scroll geometry with Chrome's ordering AND real DOM
@@ -39,12 +39,7 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
-  for (let guard = 0; guard < 12; guard++) {
-    const closer = document.querySelector('.pane:not(.empty) .pane-close') as HTMLElement | null;
-    if (!closer) break;
-    closer.click();
-  }
-  await tick();
+  await closePanes();
   posted.length = 0;
 });
 
@@ -178,7 +173,7 @@ describe('scroll echoes (async dispatch) must not break follow', () => {
     // renders before their scroll event dispatches, so the event evaluates
     // against a bottom that has moved — the re-latch must aim at the bottom
     // of the last rendered frame, not the (now grown) current one.
-    userScrollTo(el, 0); // user stops the auto-scroll
+    userScrollTo(el, 0); // user locks — stops following
     await tick();
     expect(isLocked()).toBe(true);
     const seenBottom = el.scrollHeight - CLIENT_H;

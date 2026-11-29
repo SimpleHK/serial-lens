@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Feedback loop for: "user stops the auto-scroll (lock), scrolls
-// back to the bottom — auto-follow sometimes does not resume."
+// Feedback loop for: "user locks (stops following), scrolls
+// back to the bottom — following sometimes does not resume."
 //
 // Boots the REAL webview bundle (webview-preview.mjs) in a HEADED Chrome
 // window (headless rAF stalls — see perf-probe.mjs header), drives the user's
@@ -284,7 +284,7 @@ async function main() {
         const FLOOD_MS = 2600;
         ev(`flood(${FLOOD_MS}, 24, 16)`); // not awaited: we interleave
         await sleep(400); // flood running
-        await ev('userScroll(0)'); // user stops the auto-scroll
+        await ev('userScroll(0)'); // user locks — stops following
         await sleep(160);
         afterLock = await ev('paneInfo()');
         await sleep(240);
@@ -295,7 +295,7 @@ async function main() {
       } else {
         await ev(`flood(${ms}, 24, 16)`); // fill while following
         await sleep(ms + 500); // flood over, catch-up settled
-        await ev('userScroll(0)'); // user stops the auto-scroll
+        await ev('userScroll(0)'); // user locks — stops following
         await sleep(160);
         afterLock = await ev('paneInfo()');
         await sleep(240);

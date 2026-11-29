@@ -450,7 +450,7 @@ function renderWindowFor(s: PaneSession): void {
   const logEl = s.dom.log;
   // Sample BEFORE this render mutates the DOM: the scroll handler re-latches
   // a returning user against the bottom of the frame they last SAW.
-  s.shPrevFrame = logEl.scrollHeight;
+  s.scrollEcho.heightAtLastRender = logEl.scrollHeight;
   const total = s.visibleIndexes.length;
   const { first, last } = computeRenderWindow(logEl.scrollTop, logEl.clientHeight, rowHeightPx, total, OVERSCAN_ROWS);
 
@@ -867,12 +867,12 @@ function appendToSession(s: PaneSession, entries: { text: string; ts?: number }[
 // In follow mode the viewport EASES toward the bottom with a per-frame
 // exponential catch-up instead of teleporting on every append: a flood reads
 // as continuous motion, and the catch-up converges the instant the stream
-// pauses. Each write records its landing spot (expectScroll) so its scroll
-// event — which Chrome dispatches about a frame LATER, when any synchronous
-// flag is already false — is recognized as the catch-up's own echo and never
-// trips the Follow→locked reducer; a USER scroll lands somewhere else and
-// interrupts instantly through that same reducer (locked → the loop quits on
-// its next frame).
+// pauses. Each write records its landing spot (scrollEcho.expect) so its
+// scroll event — which Chrome dispatches about a frame LATER, when any
+// synchronous flag is already false — is recognized as the catch-up's own
+// echo and never trips the Follow→locked reducer; a USER scroll lands
+// somewhere else and interrupts instantly through that same reducer
+// (locked → the loop quits on its next frame).
 
 const FOLLOW_CATCHUP = 0.3; // fraction of the remaining distance per frame
 
@@ -890,13 +890,13 @@ function followTo(s: PaneSession): void {
     const delta = target - log.scrollTop;
     if (delta <= 0) {
       if (delta < 0) {
-        s.expectScroll = target; // above bottom (resize/trim): snap back
+        s.scrollEcho.expect = target; // above bottom (resize/trim): snap back
         log.scrollTop = target;
       }
       return; // converged
     }
     const advance = Math.max(1, Math.ceil(delta * FOLLOW_CATCHUP));
-    s.expectScroll = log.scrollTop + advance; // must precede the write: the echo may dispatch synchronously
+    s.scrollEcho.expect = log.scrollTop + advance; // must precede the write: the echo may dispatch synchronously
     log.scrollTop += advance;
     s.followAnim = requestAnimationFrame(step);
   };
@@ -988,6 +988,26 @@ function setStatus(message?: string, target?: PaneSession): void {
   }
 }
 
+/** The last-used baud: the recent list's head is the rate actually used
+ * last (the host persists it), the pristine default otherwise. */
+const lastBaud = (): number => recentBauds[0] ?? DEFAULT_BAUD_RATE;
+
+/** The start surface's persisted seeds: the last successfully opened port
+ * preselects the picker, the last-used baud fills the rate input. ONE place
+ * on purpose — the stub exists before the boot memories arrive (it is built
+ * at webview init) and again after the last pane closes, and every late
+ * memory must land on whichever stub is current. The pristine guard keeps a
+ * later `recentBauds` message from clobbering a rate the user already typed. */
+function seedStartSurface(s: PaneSession): void {
+  if (s.dom.portSelect) {
+    fillPortOptions(s.dom.portSelect, s.title || lastUsedPort);
+  }
+  if (s.dom.baudInput?.value === String(DEFAULT_BAUD_RATE)) {
+    s.settings = { ...DEFAULT_PORT_SETTINGS, ...s.settings, baudRate: lastBaud() };
+    s.dom.baudInput.value = String(lastBaud());
+  }
+}
+
 function startFromMenu(path: string): void {
   // Already monitored (or connecting): focus that pane instead of failing a
   // second open.
@@ -999,7 +1019,7 @@ function startFromMenu(path: string): void {
   }
   // Clone the newest port pane's settings; otherwise the last-used baud.
   const last = [...sessions].reverse().find((x) => x.kind === 'port' && x.settings)?.settings;
-  const cfg = last ?? { ...DEFAULT_PORT_SETTINGS, baudRate: recentBauds[0] ?? DEFAULT_BAUD_RATE };
+  const cfg = last ?? { ...DEFAULT_PORT_SETTINGS, baudRate: lastBaud() };
   post({
     type: 'connect',
     port: path,
@@ -1025,7 +1045,7 @@ function ensureEmptySurface(): void {
     title: '', // no ghost option: the picker seeds from lastUsedPort at refresh
     state: 'idle',
     isEmpty: true,
-    settings: { ...DEFAULT_PORT_SETTINGS, baudRate: recentBauds[0] ?? DEFAULT_BAUD_RATE },
+    settings: { ...DEFAULT_PORT_SETTINGS, baudRate: lastBaud() },
   });
 }
 
@@ -1476,11 +1496,11 @@ function buildPane(s: PaneSession): PaneDom {
     // the echo used to trip Follow→locked and self-lock the pane under a
     // flood). Filter by position: an event landing exactly where our last
     // programmatic write left the viewport is that echo.
-    if (s.expectScroll != null && Math.abs(logEl.scrollTop - s.expectScroll) < 2) {
-      s.expectScroll = null; // one echo, one swallow — the position must not swallow a LATER user scroll
+    if (s.scrollEcho.expect != null && Math.abs(logEl.scrollTop - s.scrollEcho.expect) < 2) {
+      s.scrollEcho.expect = null; // one echo, one swallow — the position must not swallow a LATER user scroll
       return; // the catch-up's own write — never trips the lock
     }
-    s.expectScroll = null; // a real user position took over
+    s.scrollEcho.expect = null; // a real user position took over
     // Batches landing while the event was in flight grow scrollHeight, so a
     // user who reached the bottom evaluates a batch short of it. A LOCKED
     // pane whose user moves DOWN to (or near) the bottom of the last
@@ -1489,9 +1509,9 @@ function buildPane(s: PaneSession): PaneDom {
     // downward requirement also rejects stale echoes of pre-lock writes,
     // which fire carrying whatever position the user has since scrolled to
     // (an echo at the user's scrolled-away position must not re-latch).
-    const downward = logEl.scrollTop > (s.lastScrollY ?? 0);
-    s.lastScrollY = logEl.scrollTop;
-    const prevBottom = (s.shPrevFrame ?? logEl.scrollHeight) - logEl.clientHeight;
+    const downward = logEl.scrollTop > (s.scrollEcho.lastScrollTop ?? 0);
+    s.scrollEcho.lastScrollTop = logEl.scrollTop;
+    const prevBottom = (s.scrollEcho.heightAtLastRender ?? logEl.scrollHeight) - logEl.clientHeight;
     const atBottom =
       logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40 ||
       (s.scroll === 'locked' && downward && logEl.scrollTop >= prevBottom - 40);
@@ -1625,7 +1645,7 @@ function createSession(m: {
     decisions: [],
     visibleIndexes: [],
     scroll: 'follow',
-    lastScrollY: 0,
+    scrollEcho: {},
     logDesired: false,
     find: {
       open: false,
@@ -1719,7 +1739,7 @@ function createSession(m: {
       // — dispatched about a frame later — cannot trip the Follow→locked
       // reducer.
       requestAnimationFrame(() => {
-        s.expectScroll = s.dom.log.scrollHeight - s.dom.log.clientHeight;
+        s.scrollEcho.expect = s.dom.log.scrollHeight - s.dom.log.clientHeight;
         s.dom.log.scrollTop = s.dom.log.scrollHeight;
       });
       panesArea.insertBefore(s.dom.root, oldPane.dom.root);
@@ -2112,12 +2132,10 @@ const hostCtx: HostRouterContext = {
   },
   setRecentBauds: (values) => {
     recentBauds = values;
-    // A fresh window's stub still shows the pristine default baud: the
-    // persisted list's head is the rate actually used last time.
+    // A stub present now was built before this message: apply the memory.
     const stub = sessions.find((x) => x.isEmpty);
-    if (stub && values.length && stub.dom.baudInput?.value === String(DEFAULT_BAUD_RATE)) {
-      stub.settings = { ...DEFAULT_PORT_SETTINGS, ...stub.settings, baudRate: values[0] };
-      stub.dom.baudInput.value = String(values[0]);
+    if (stub) {
+      seedStartSurface(stub);
     }
   },
   setLastUsedPort: (port) => {
@@ -2128,9 +2146,8 @@ const hostCtx: HostRouterContext = {
     // Open stubs were built before this message: re-seed their pickers so
     // the persisted port is the preselected one.
     for (const s of sessions) {
-      if (s.isEmpty && s.kind === 'port' && s.dom.portSelect) {
-        fillPortOptions(s.dom.portSelect, s.title || lastUsedPort);
-        refreshPaneControls(s);
+      if (s.isEmpty) {
+        seedStartSurface(s);
       }
     }
   },

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
-import { bootWebview } from './webviewHarness';
+import { bootWebview, closePanes } from './webviewHarness';
 
 /**
  * Smooth-follow animation: in follow mode the viewport EASES toward the
@@ -37,12 +37,7 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
-  for (let guard = 0; guard < 12; guard++) {
-    const closer = document.querySelector('.pane:not(.empty) .pane-close') as HTMLElement | null;
-    if (!closer) break;
-    closer.click();
-  }
-  await tick();
+  await closePanes();
   posted.length = 0;
   LAYOUT.rows = 0;
   scrollTopVal = 0;

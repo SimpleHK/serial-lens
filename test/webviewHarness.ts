@@ -32,3 +32,15 @@ export async function bootWebview(): Promise<WebviewHarness> {
     posted,
   };
 }
+
+/** The suites' standard teardown: close every open pane (the close click
+ * removes the session locally) and wait for the settle tick. The suite's
+ * own posted log clearing stays with the suite — each file owns its array. */
+export async function closePanes(): Promise<void> {
+  for (let guard = 0; guard < 12; guard++) {
+    const closer = document.querySelector('.pane:not(.empty) .pane-close') as HTMLElement | null;
+    if (!closer) break;
+    closer.click();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}

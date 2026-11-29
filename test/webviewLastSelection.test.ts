@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
-import { bootWebview } from './webviewHarness';
+import { bootWebview, closePanes } from './webviewHarness';
 
 /**
  * The port and baud rate keep the LAST selection: the host persists the last
@@ -21,12 +21,7 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
-  for (let guard = 0; guard < 12; guard++) {
-    const closer = document.querySelector('.pane:not(.empty) .pane-close') as HTMLElement | null;
-    if (!closer) break;
-    closer.click();
-  }
-  await tick();
+  await closePanes();
   posted.length = 0;
 });
 
