@@ -16,3 +16,14 @@ dist/integration/**
 npm-debug.log*
 .DS_Store
 coverage/
+# Probe/test artifacts: the headed-Chrome probes write caches and reports
+# here — a Chrome user-data profile is megabytes of GPU/shader junk.
+.frames/**
+.vitest-count.json
+GLOSSARY.md
+AGENTS.md
+esbuild.mjs
+tsconfig.json
+vitest.config.ts
+.gitignore
+*.log
